@@ -1,7 +1,6 @@
 package com.unibague.magno.domain.api;
 
 import com.unibague.magno.domain.exception.academicperiod.AcademicPeriodNotFoundException;
-import com.unibague.magno.domain.exception.academicperiod.MultipleActiveAcademicPeriodsException;
 import com.unibague.magno.domain.model.AcademicPeriod;
 
 import java.util.List;
@@ -65,11 +64,10 @@ public interface IAcademicPeriodServicePort {
     List<AcademicPeriod> findAll();
 
     /**
-     * Retrieves the single active academic period.
-     * Throws an exception if there are multiple active periods or none.
+     * Retrieves the active, visible period with the most recent start date.
+     * If start dates match, the period with the highest ID is used.
      *
      * @return the active academic period
-     * @throws MultipleActiveAcademicPeriodsException if multiple active periods exist
      * @throws AcademicPeriodNotFoundException if no active period exists
      */
     AcademicPeriod findActiveAcademicPeriod();

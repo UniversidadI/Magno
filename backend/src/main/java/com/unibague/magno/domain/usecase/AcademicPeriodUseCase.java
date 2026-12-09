@@ -5,10 +5,10 @@ import com.unibague.magno.domain.exception.academicperiod.AcademicPeriodAlreadyE
 import com.unibague.magno.domain.exception.academicperiod.AcademicPeriodNotCurrentException;
 import com.unibague.magno.domain.exception.academicperiod.AcademicPeriodNotFoundException;
 import com.unibague.magno.domain.exception.academicperiod.EndDateBeforeStartDateException;
-import com.unibague.magno.domain.exception.academicperiod.MultipleActiveAcademicPeriodsException;
 import com.unibague.magno.domain.model.AcademicPeriod;
 import com.unibague.magno.domain.spi.IAcademicPeriodPersistencePort;
 
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -21,8 +21,8 @@ import java.util.List;
  * <p>
  * Business rules enforced:
  * <ul>
- *   <li>End date must be after start date</li>
- *   <li>Only current (active) periods can be modified or deleted</li>
+ *   <li>End date must be on or after start date</li>
+ *   <li>Periods can be created and modified regardless of active status; only active periods can be deleted</li>
  *   <li>Period names must be unique (case-insensitive)</li>
  * </ul>
  * </p>
@@ -53,7 +53,6 @@ public class AcademicPeriodUseCase implements IAcademicPeriodServicePort {
     public AcademicPeriod save(AcademicPeriod academicPeriod) {
         validationsBeforeSaveOrUpdate(academicPeriod);
         verifyThatAcademicPeriodDoesNotExist(academicPeriod, null);
-        verifyNoOtherActiveAcademicPeriodExists(academicPeriod, null);
         return academicPeriodPersistencePort.save(academicPeriod);
     }
 
@@ -65,7 +64,6 @@ public class AcademicPeriodUseCase implements IAcademicPeriodServicePort {
                     String.format("No se pudo actualizar el período académico con ID %d porque no existe", id));
         }
         verifyThatAcademicPeriodDoesNotExist(academicPeriod, id);
-        verifyNoOtherActiveAcademicPeriodExists(academicPeriod, id);
         return academicPeriodPersistencePort.update(id, academicPeriod);
     }
 
@@ -73,9 +71,6 @@ public class AcademicPeriodUseCase implements IAcademicPeriodServicePort {
         if (academicPeriod.getEndDate().isBefore(academicPeriod.getStartDate())){
             throw new EndDateBeforeStartDateException("La fecha de finalización no puede ser anterior a la fecha de inicio");
         }
-        verifyAcademicPeriodIsCurrent(academicPeriod,
-                "No se puede guardar o actualizar el período académico porque se marca como inactivo"
-        );
     }
 
     @Override
@@ -121,13 +116,11 @@ public class AcademicPeriodUseCase implements IAcademicPeriodServicePort {
             throw new AcademicPeriodNotFoundException("No hay ningún período académico activo en el sistema");
         }
         
-        if (activeAndVisiblePeriods.size() > 1) {
-            throw new MultipleActiveAcademicPeriodsException(
-                    String.format("Se encontraron %d períodos académicos activos. Solo debe haber uno.", 
-                            activeAndVisiblePeriods.size()));
-        }
-        
-        return activeAndVisiblePeriods.getFirst();
+        // Multiple active periods are allowed. Use the most recent one as the default.
+        return activeAndVisiblePeriods.stream()
+                .max(Comparator.comparing(AcademicPeriod::getStartDate)
+                        .thenComparing(AcademicPeriod::getId))
+                .orElseThrow();
     }
 
     /**
@@ -154,27 +147,4 @@ public class AcademicPeriodUseCase implements IAcademicPeriodServicePort {
         }
     }
 
-    /**
-     * Verifies that there is no other active academic period when trying to activate one.
-     * Only checks visible periods.
-     *
-     * @param academicPeriod the academic period being saved/updated
-     * @param currentId      the ID of the current academic period (null for save, actual ID for update)
-     * @throws MultipleActiveAcademicPeriodsException if another active period already exists
-     */
-    private void verifyNoOtherActiveAcademicPeriodExists(AcademicPeriod academicPeriod, Long currentId) {
-        if (!academicPeriod.isCurrent() || !academicPeriod.isVisible()) {
-            return; // No need to check if the period is not being set as active or is not visible
-        }
-
-        List<AcademicPeriod> activeAndVisiblePeriods = academicPeriodPersistencePort.findAllActiveAndVisible();
-        
-        boolean anotherActiveExists = activeAndVisiblePeriods.stream()
-                .anyMatch(period -> !period.getId().equals(currentId));
-        
-        if (anotherActiveExists) {
-            throw new MultipleActiveAcademicPeriodsException(
-                    "Ya existe otro período académico activo. Espere a que el período actual finalice antes de activar uno nuevo.");
-        }
-    }
 }

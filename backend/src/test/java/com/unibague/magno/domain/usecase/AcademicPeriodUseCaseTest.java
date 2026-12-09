@@ -4,7 +4,6 @@ import com.unibague.magno.domain.exception.academicperiod.AcademicPeriodAlreadyE
 import com.unibague.magno.domain.exception.academicperiod.AcademicPeriodNotCurrentException;
 import com.unibague.magno.domain.exception.academicperiod.AcademicPeriodNotFoundException;
 import com.unibague.magno.domain.exception.academicperiod.EndDateBeforeStartDateException;
-import com.unibague.magno.domain.exception.academicperiod.MultipleActiveAcademicPeriodsException;
 import com.unibague.magno.domain.model.AcademicPeriod;
 import com.unibague.magno.domain.spi.IAcademicPeriodPersistencePort;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,7 +118,6 @@ class AcademicPeriodUseCaseTest {
     void save_ValidAcademicPeriod_SavesSuccessfully() {
         // Arrange
         when(academicPeriodPersistencePort.findAll()).thenReturn(Collections.emptyList());
-        when(academicPeriodPersistencePort.findAllActiveAndVisible()).thenReturn(Collections.emptyList());
         when(academicPeriodPersistencePort.save(academicPeriod)).thenReturn(academicPeriod);
 
         // Act
@@ -148,18 +146,21 @@ class AcademicPeriodUseCaseTest {
     }
 
     @Test
-    void save_InactiveAcademicPeriod_ThrowsAcademicPeriodNotCurrentException() throws Exception {
+    void save_InactiveAcademicPeriod_SavesSuccessfully() throws Exception {
         // Arrange
         AcademicPeriod inactivePeriod = createAcademicPeriod(1L, "2025-1",
                 LocalDate.of(2025, 1, 15),
                 LocalDate.of(2025, 6, 15),
                 false, true);
 
-        // Act & Assert
-        assertThatThrownBy(() -> academicPeriodUseCase.save(inactivePeriod))
-                .isInstanceOf(AcademicPeriodNotCurrentException.class)
-                .hasMessage("No se puede guardar o actualizar el período académico porque se marca como inactivo");
-        verify(academicPeriodPersistencePort, never()).save(any());
+        when(academicPeriodPersistencePort.findAll()).thenReturn(Collections.emptyList());
+        when(academicPeriodPersistencePort.save(inactivePeriod)).thenReturn(inactivePeriod);
+
+        AcademicPeriod result = academicPeriodUseCase.save(inactivePeriod);
+
+        assertThat(result).isSameAs(inactivePeriod);
+        assertThat(result.isCurrent()).isFalse();
+        verify(academicPeriodPersistencePort).save(inactivePeriod);
     }
 
     @Test
@@ -202,22 +203,21 @@ class AcademicPeriodUseCaseTest {
     }
 
     @Test
-    void save_AnotherActiveAndVisiblePeriodExists_ThrowsMultipleActiveAcademicPeriodsException() throws Exception {
+    void save_OtherActivePeriodsExist_SavesSuccessfully() throws Exception {
         // Arrange
         AcademicPeriod existingActivePeriod = createAcademicPeriod(2L, "2024-2",
-                LocalDate.of(2024, 8, 1),
-                LocalDate.of(2024, 12, 15),
+                LocalDate.of(2025, 1, 1),
+                LocalDate.of(2025, 12, 31),
                 true, true);
 
-        when(academicPeriodPersistencePort.findAll()).thenReturn(Collections.emptyList());
-        when(academicPeriodPersistencePort.findAllActiveAndVisible())
-                .thenReturn(List.of(existingActivePeriod));
+        when(academicPeriodPersistencePort.findAll()).thenReturn(List.of(existingActivePeriod));
+        when(academicPeriodPersistencePort.save(academicPeriod)).thenReturn(academicPeriod);
 
-        // Act & Assert
-        assertThatThrownBy(() -> academicPeriodUseCase.save(academicPeriod))
-                .isInstanceOf(MultipleActiveAcademicPeriodsException.class)
-                .hasMessage("Ya existe otro período académico activo. Espere a que el período actual finalice antes de activar uno nuevo.");
-        verify(academicPeriodPersistencePort, never()).save(any());
+        AcademicPeriod result = academicPeriodUseCase.save(academicPeriod);
+
+        assertThat(result).isSameAs(academicPeriod);
+        verify(academicPeriodPersistencePort).save(academicPeriod);
+        verify(academicPeriodPersistencePort, never()).findAllActiveAndVisible();
     }
 
     @Test
@@ -245,7 +245,6 @@ class AcademicPeriodUseCaseTest {
         // Arrange
         when(academicPeriodPersistencePort.findById(1L)).thenReturn(Optional.of(academicPeriod));
         when(academicPeriodPersistencePort.findAll()).thenReturn(List.of(academicPeriod));
-        when(academicPeriodPersistencePort.findAllActiveAndVisible()).thenReturn(List.of(academicPeriod));
         when(academicPeriodPersistencePort.update(1L, academicPeriod)).thenReturn(academicPeriod);
 
         // Act
@@ -287,18 +286,22 @@ class AcademicPeriodUseCaseTest {
     }
 
     @Test
-    void update_InactiveAcademicPeriod_ThrowsAcademicPeriodNotCurrentException() throws Exception {
+    void update_InactiveAcademicPeriod_UpdatesSuccessfully() throws Exception {
         // Arrange
         AcademicPeriod inactivePeriod = createAcademicPeriod(1L, "2025-1",
                 LocalDate.of(2025, 1, 15),
                 LocalDate.of(2025, 6, 15),
                 false, true);
 
-        // Act & Assert
-        assertThatThrownBy(() -> academicPeriodUseCase.update(1L, inactivePeriod))
-                .isInstanceOf(AcademicPeriodNotCurrentException.class)
-                .hasMessage("No se puede guardar o actualizar el período académico porque se marca como inactivo");
-        verify(academicPeriodPersistencePort, never()).update(anyLong(), any());
+        when(academicPeriodPersistencePort.findAll()).thenReturn(Collections.emptyList());
+        when(academicPeriodPersistencePort.findById(1L)).thenReturn(Optional.of(academicPeriod));
+        when(academicPeriodPersistencePort.update(1L, inactivePeriod)).thenReturn(inactivePeriod);
+
+        AcademicPeriod result = academicPeriodUseCase.update(1L, inactivePeriod);
+
+        assertThat(result).isSameAs(inactivePeriod);
+        assertThat(result.isCurrent()).isFalse();
+        verify(academicPeriodPersistencePort).update(1L, inactivePeriod);
     }
 
     @Test
@@ -324,7 +327,6 @@ class AcademicPeriodUseCaseTest {
         // Arrange
         when(academicPeriodPersistencePort.findById(1L)).thenReturn(Optional.of(academicPeriod));
         when(academicPeriodPersistencePort.findAll()).thenReturn(List.of(academicPeriod));
-        when(academicPeriodPersistencePort.findAllActiveAndVisible()).thenReturn(List.of(academicPeriod));
         when(academicPeriodPersistencePort.update(1L, academicPeriod)).thenReturn(academicPeriod);
 
         // Act
@@ -336,23 +338,22 @@ class AcademicPeriodUseCaseTest {
     }
 
     @Test
-    void update_ActivatingPeriodWhenAnotherIsActive_ThrowsMultipleActiveAcademicPeriodsException() throws Exception {
+    void update_OtherActivePeriodsExist_UpdatesSuccessfully() throws Exception {
         // Arrange
         AcademicPeriod existingActivePeriod = createAcademicPeriod(2L, "2024-2",
-                LocalDate.of(2024, 8, 1),
-                LocalDate.of(2024, 12, 15),
+                LocalDate.of(2025, 1, 1),
+                LocalDate.of(2025, 12, 31),
                 true, true);
 
         when(academicPeriodPersistencePort.findById(1L)).thenReturn(Optional.of(academicPeriod));
-        when(academicPeriodPersistencePort.findAll()).thenReturn(List.of(academicPeriod, existingActivePeriod));
-        when(academicPeriodPersistencePort.findAllActiveAndVisible())
-                .thenReturn(List.of(existingActivePeriod));
+        when(academicPeriodPersistencePort.findAll()).thenReturn(List.of(existingActivePeriod));
+        when(academicPeriodPersistencePort.update(1L, academicPeriod)).thenReturn(academicPeriod);
 
-        // Act & Assert
-        assertThatThrownBy(() -> academicPeriodUseCase.update(1L, academicPeriod))
-                .isInstanceOf(MultipleActiveAcademicPeriodsException.class)
-                .hasMessage("Ya existe otro período académico activo. Espere a que el período actual finalice antes de activar uno nuevo.");
-        verify(academicPeriodPersistencePort, never()).update(anyLong(), any());
+        AcademicPeriod result = academicPeriodUseCase.update(1L, academicPeriod);
+
+        assertThat(result).isSameAs(academicPeriod);
+        verify(academicPeriodPersistencePort).update(1L, academicPeriod);
+        verify(academicPeriodPersistencePort, never()).findAllActiveAndVisible();
     }
 
     @Test
@@ -508,7 +509,7 @@ class AcademicPeriodUseCaseTest {
     }
 
     @Test
-    void findActiveAcademicPeriod_MultipleActivePeriods_ThrowsMultipleActiveAcademicPeriodsException() throws Exception {
+    void findActiveAcademicPeriod_MultipleActivePeriods_ReturnsMostRecentStartDate() throws Exception {
         // Arrange
         AcademicPeriod period2 = createAcademicPeriod(2L, "2024-2",
                 LocalDate.of(2024, 8, 1),
@@ -518,10 +519,17 @@ class AcademicPeriodUseCaseTest {
         when(academicPeriodPersistencePort.findAllActiveAndVisible())
                 .thenReturn(Arrays.asList(academicPeriod, period2));
 
-        // Act & Assert
-        assertThatThrownBy(() -> academicPeriodUseCase.findActiveAcademicPeriod())
-                .isInstanceOf(MultipleActiveAcademicPeriodsException.class)
-                .hasMessage("Se encontraron 2 períodos académicos activos. Solo debe haber uno.");
+        assertThat(academicPeriodUseCase.findActiveAcademicPeriod()).isSameAs(academicPeriod);
         verify(academicPeriodPersistencePort, times(1)).findAllActiveAndVisible();
+    }
+
+    @Test
+    void findActiveAcademicPeriod_SameStartDate_ReturnsHighestId() throws Exception {
+        AcademicPeriod period2 = createAcademicPeriod(2L, "2025-2",
+                academicPeriod.getStartDate(), academicPeriod.getEndDate(), true, true);
+        when(academicPeriodPersistencePort.findAllActiveAndVisible())
+                .thenReturn(List.of(period2, academicPeriod));
+
+        assertThat(academicPeriodUseCase.findActiveAcademicPeriod()).isSameAs(period2);
     }
 }
